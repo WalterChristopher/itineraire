@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0a1410">
+<title>Circuit La Réunion — Navigation GPS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+*, *::before, *::after { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+html, body { height:100%; overflow:hidden; font-family:'Plus Jakarta Sans',sans-serif; background:#0a1410; }
+#map { position:fixed; inset:0; z-index:1; }
+.leaflet-container { font-family:'Plus Jakarta Sans',sans-serif; }
+.leaflet-control-zoom { margin-right:14px !important; margin-bottom:90px !important; }
+.leaflet-control-zoom a { width:40px !important; height:40px !important; line-height:40px !important; font-size:20px !important; border-radius:12px !important; background:rgba(10,20,16,0.92) !important; color:#fff !important; border:1px solid rgba(255,255,255,0.12) !important; backdrop-filter:blur(8px); }
+
+/* TOPBAR */
+#topbar { position:fixed; top:0; left:0; right:0; z-index:500; height:62px; background:linear-gradient(180deg,rgba(8,18,12,0.97),rgba(8,18,12,0.82)); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); display:flex; align-items:center; padding:0 14px; gap:10px; border-bottom:1px solid rgba(255,255,255,0.06); }
+.tb-icon { font-size:24px; flex-shrink:0; }
+.tb-texts { flex:1; min-width:0; }
+.tb-title { font-size:13.5px; font-weight:800; color:#fff; line-height:1.15; }
+.tb-sub { font-size:10px; color:rgba(255,255,255,0.38); margin-top:1px; letter-spacing:0.04em; }
+.tb-btn { width:40px; height:40px; border-radius:12px; border:none; background:rgba(255,255,255,0.08); cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:18px; color:#fff; flex-shrink:0; transition:background 0.15s; -webkit-appearance:none; }
+.tb-btn:active { background:rgba(255,255,255,0.18); }
+.tb-btn.on { background:rgba(78,207,168,0.25); border:1px solid rgba(78,207,168,0.4); }
+.tb-btn.alert-off { background:rgba(100,100,100,0.2); }
+
+/* GPS HUD */
+#gps-hud { position:fixed; top:70px; left:12px; right:12px; z-index:490; display:flex; gap:8px; pointer-events:none; transition:opacity 0.3s; opacity:0; }
+#gps-hud.visible { opacity:1; }
+.hud-card { flex:1; background:rgba(8,18,12,0.88); border:1px solid rgba(255,255,255,0.1); border-radius:12px; padding:8px 10px; backdrop-filter:blur(10px); display:flex; flex-direction:column; align-items:center; gap:2px; }
+.hud-val { font-size:18px; font-weight:800; color:#4ecfa8; line-height:1; }
+.hud-lab { font-size:9px; color:rgba(255,255,255,0.35); font-weight:600; text-transform:uppercase; letter-spacing:0.08em; }
+.hud-dot { width:7px; height:7px; border-radius:50%; background:#4ecfa8; display:inline-block; margin-right:4px; }
+.hud-dot.off { background:#555; animation:none; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+.hud-dot:not(.off) { animation:blink 1.6s ease-in-out infinite; }
+#hud-status { font-size:10px; color:rgba(255,255,255,0.5); }
+#hud-acc { font-size:9px; color:rgba(255,255,255,0.3); margin-top:1px; }
+
+/* ALERT BANNER */
+#alert-banner { position:fixed; top:70px; left:12px; right:12px; z-index:800; background:linear-gradient(135deg,rgba(255,75,55,0.97),rgba(220,50,35,0.97)); border-radius:14px; padding:14px 16px; display:flex; align-items:center; gap:12px; box-shadow:0 8px 30px rgba(255,55,35,0.4); transform:translateY(-130px); opacity:0; transition:all 0.4s cubic-bezier(0.34,1.56,0.64,1); pointer-events:none; border:1px solid rgba(255,120,100,0.3); }
+#alert-banner.show { transform:translateY(0); opacity:1; }
+.al-icon { font-size:28px; flex-shrink:0; }
+.al-title { font-size:13px; font-weight:800; color:#fff; }
+.al-sub { font-size:11px; color:rgba(255,255,255,0.75); margin-top:1px; }
+.al-dist { font-size:12px; font-weight:700; color:#ffe0dc; margin-top:3px; }
+
+/* NEXT CARD */
+#next-card { position:fixed; bottom:82px; left:12px; z-index:440; background:rgba(8,18,12,0.9); border:1px solid rgba(255,255,255,0.1); border-radius:14px; padding:10px 14px; backdrop-filter:blur(10px); min-width:170px; max-width:210px; display:none; }
+#next-card.visible { display:block; }
+.nc-label { font-size:9px; color:rgba(255,255,255,0.35); text-transform:uppercase; letter-spacing:0.1em; font-weight:700; }
+.nc-name { font-size:13px; font-weight:800; color:#fff; margin-top:3px; line-height:1.2; }
+.nc-dist { font-size:11px; color:#4ecfa8; font-weight:600; margin-top:3px; }
+.nc-bar { height:3px; background:rgba(255,255,255,0.1); border-radius:2px; margin-top:7px; overflow:hidden; }
+.nc-prog { height:100%; border-radius:2px; transition:width 0.5s; }
+
+/* COMPASS */
+#compass { position:fixed; left:14px; bottom:160px; z-index:450; width:50px; height:50px; border-radius:50%; background:rgba(8,18,12,0.9); border:1.5px solid rgba(255,255,255,0.12); display:flex; flex-direction:column; align-items:center; justify-content:center; box-shadow:0 4px 16px rgba(0,0,0,0.4); pointer-events:none; backdrop-filter:blur(8px); }
+#comp-arrow { font-size:20px; transition:transform 0.4s ease; line-height:1; }
+#comp-deg { font-size:8.5px; color:rgba(255,255,255,0.4); font-weight:700; margin-top:1px; }
+
+/* GPS BUTTON */
+#btn-gps { position:fixed; right:14px; bottom:160px; z-index:450; width:52px; height:52px; border-radius:50%; border:1.5px solid rgba(255,255,255,0.14); background:rgba(8,18,12,0.92); box-shadow:0 4px 18px rgba(0,0,0,0.45); display:flex; align-items:center; justify-content:center; font-size:22px; cursor:pointer; color:#fff; backdrop-filter:blur(8px); transition:all 0.2s; -webkit-appearance:none; }
+#btn-gps:active { transform:scale(0.92); }
+#btn-gps.on { background:rgba(78,207,168,0.2); border-color:#4ecfa8; }
+
+/* FAB */
+#fab { position:fixed; right:14px; bottom:96px; z-index:450; width:52px; height:52px; border-radius:50%; border:none; background:linear-gradient(135deg,#1a9b64,#1565c0); box-shadow:0 4px 20px rgba(0,0,0,0.5); display:flex; align-items:center; justify-content:center; font-size:22px; cursor:pointer; color:#fff; transition:transform 0.2s; -webkit-appearance:none; }
+#fab:active { transform:scale(0.92); }
+
+/* CHIPS */
+#chips-bar { position:fixed; bottom:0; left:0; right:0; z-index:400; height:72px; background:linear-gradient(0deg,rgba(8,18,12,0.99) 65%,transparent 100%); display:flex; align-items:center; padding:0 12px; gap:8px; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
+#chips-bar::-webkit-scrollbar { display:none; }
+.chip { flex-shrink:0; height:44px; display:flex; align-items:center; gap:7px; padding:0 14px; border-radius:22px; border:1.5px solid rgba(255,255,255,0.1); background:rgba(255,255,255,0.06); cursor:pointer; transition:all 0.2s; white-space:nowrap; }
+.chip.active { border-color:var(--cc); background:var(--cbg); }
+.chip.nearby { box-shadow:0 0 0 2px rgba(78,207,168,0.4); border-color:#4ecfa8; }
+.chip-num { width:22px; height:22px; border-radius:50%; background:var(--cc); color:#fff; font-size:11px; font-weight:800; display:flex; align-items:center; justify-content:center; }
+.chip-lbl { font-size:12px; font-weight:600; color:rgba(255,255,255,0.8); }
+.chip-d { font-size:10px; font-weight:700; color:#4ecfa8; }
+
+/* SHEET */
+#bd { position:fixed; inset:0; z-index:600; background:rgba(0,0,0,0.5); opacity:0; pointer-events:none; transition:opacity 0.3s; }
+#bd.on { opacity:1; pointer-events:all; }
+#sheet { position:fixed; bottom:0; left:0; right:0; z-index:700; background:#0d1f14; border-radius:20px 20px 0 0; max-height:80vh; display:flex; flex-direction:column; transform:translateY(100%); transition:transform 0.38s cubic-bezier(0.4,0,0.2,1); border-top:1px solid rgba(255,255,255,0.08); box-shadow:0 -8px 40px rgba(0,0,0,0.5); }
+#sheet.on { transform:translateY(0); }
+.sh-pull { padding:10px 0 4px; display:flex; justify-content:center; }
+.sh-bar { width:40px; height:4px; border-radius:2px; background:rgba(255,255,255,0.15); }
+.sh-head { padding:8px 18px 12px; display:flex; align-items:center; justify-content:space-between; flex-shrink:0; }
+.sh-head h2 { font-size:16px; font-weight:800; color:#fff; }
+.sh-close { width:30px; height:30px; border-radius:50%; border:none; background:rgba(255,255,255,0.08); color:rgba(255,255,255,0.6); font-size:16px; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+.sh-stats { padding:0 18px 14px; display:flex; gap:8px; flex-shrink:0; border-bottom:1px solid rgba(255,255,255,0.07); }
+.sstat { flex:1; background:rgba(255,255,255,0.05); border-radius:10px; padding:8px 6px; text-align:center; }
+.sv { font-size:16px; font-weight:800; color:#4ecfa8; line-height:1; }
+.sl { font-size:9px; color:rgba(255,255,255,0.35); font-weight:600; text-transform:uppercase; letter-spacing:0.06em; margin-top:3px; }
+#sh-list { overflow-y:auto; flex:1; padding:8px 0 28px; scrollbar-width:none; }
+#sh-list::-webkit-scrollbar { display:none; }
+.srow { display:flex; align-items:flex-start; gap:12px; padding:13px 18px; cursor:pointer; border-left:3px solid transparent; transition:background 0.15s; position:relative; }
+.srow:active { background:rgba(255,255,255,0.04); }
+.srow.on { border-left-color:var(--rc); background:rgba(255,255,255,0.04); }
+.srow:not(:last-child)::after { content:''; position:absolute; left:27px; bottom:-5px; width:2px; height:10px; background:rgba(255,255,255,0.08); }
+.sr-num { width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:800; color:#fff; flex-shrink:0; }
+.sr-info { flex:1; min-width:0; }
+.sr-top { display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
+.sr-name { font-size:14px; font-weight:700; color:#fff; }
+.sr-badge { font-size:9px; font-weight:700; padding:2px 7px; border-radius:8px; background:rgba(255,255,255,0.07); color:rgba(255,255,255,0.4); }
+.sr-gd { font-size:10px; font-weight:700; color:#4ecfa8; margin-left:auto; }
+.sr-type { font-size:11px; color:rgba(255,255,255,0.38); margin-top:2px; }
+.sr-hotel { font-size:10.5px; color:#e8c84e; margin-top:3px; font-weight:500; }
+.sr-pois { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
+.sr-poi { font-size:10px; font-weight:600; padding:2px 8px; border-radius:10px; background:rgba(255,255,255,0.07); color:rgba(255,255,255,0.55); }
+
+/* LOADER */
+#loader { position:fixed; top:70px; left:50%; transform:translateX(-50%); z-index:800; background:rgba(10,20,14,0.95); border:1px solid rgba(255,255,255,0.1); border-radius:20px; padding:8px 18px; display:flex; align-items:center; gap:8px; font-size:12px; font-weight:600; color:rgba(255,255,255,0.55); backdrop-filter:blur(8px); transition:opacity 0.4s; white-space:nowrap; }
+#loader.gone { opacity:0; pointer-events:none; }
+.spin { width:14px; height:14px; border:2px solid rgba(78,207,168,0.2); border-top-color:#4ecfa8; border-radius:50%; animation:spin 0.8s linear infinite; flex-shrink:0; }
+@keyframes spin { to { transform:rotate(360deg); } }
+
+/* POPUP */
+.leaflet-popup-content-wrapper { border-radius:16px !important; padding:0 !important; box-shadow:0 16px 50px rgba(0,0,0,0.5) !important; border:1px solid rgba(255,255,255,0.1) !important; overflow:hidden; max-width:calc(100vw - 32px) !important; }
+.leaflet-popup-content { margin:0 !important; width:auto !important; }
+.leaflet-popup-tip-container { display:none; }
+.leaflet-popup-close-button { color:rgba(255,255,255,0.8) !important; font-size:20px !important; top:10px !important; right:12px !important; z-index:10; background:rgba(0,0,0,0.25) !important; border-radius:50%; width:28px !important; height:28px !important; display:flex !important; align-items:center !important; justify-content:center !important; }
+.pw { font-family:'Plus Jakarta Sans',sans-serif; background:#0f1e14; color:#fff; }
+.pt { display:flex; align-items:center; gap:12px; padding:15px 16px 12px; }
+.pc { width:42px; height:42px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:18px; font-weight:800; color:#fff; flex-shrink:0; }
+.pti { font-size:15px; font-weight:800; color:#fff; line-height:1.2; }
+.psu { font-size:11px; color:rgba(255,255,255,0.4); margin-top:3px; }
+.pd { height:1px; background:rgba(255,255,255,0.08); }
+.pb { padding:12px 16px 16px; }
+.pde { font-size:12.5px; line-height:1.65; color:rgba(255,255,255,0.72); margin-bottom:11px; }
+.pgs { display:flex; flex-wrap:wrap; gap:5px; margin-bottom:11px; }
+.ptg { font-size:11px; font-weight:600; padding:3px 9px; border-radius:11px; background:rgba(255,255,255,0.07); color:rgba(255,255,255,0.7); }
+.ph { font-size:11.5px; font-weight:600; color:#e8c84e; background:rgba(232,200,78,0.09); border-left:3px solid #e8c84e; padding:7px 10px; border-radius:0 8px 8px 0; margin-bottom:8px; }
+.ptp { font-size:11.5px; color:rgba(255,185,75,0.9); background:rgba(255,160,50,0.07); border-left:3px solid #e8a020; padding:7px 10px; border-radius:0 8px 8px 0; }
+.pdi { font-size:11px; color:rgba(255,255,255,0.3); margin-top:8px; }
+.pgd { font-size:12px; font-weight:700; color:#4ecfa8; margin-top:5px; }
+
+/* MARKERS */
+.nm { display:flex; flex-direction:column; align-items:center; }
+.np { width:38px; height:38px; border-radius:50% 50% 50% 0; transform:rotate(-45deg); display:flex; align-items:center; justify-content:center; border:2.5px solid rgba(255,255,255,0.9); box-shadow:0 4px 14px rgba(0,0,0,0.4); }
+.np span { transform:rotate(45deg); font-size:14px; font-weight:800; color:#fff; }
+.nt { width:3px; height:9px; border-radius:0 0 3px 3px; opacity:0.75; }
+
+/* GPS DOT ANIMATIONS */
+@keyframes gps-ring { 0%{transform:scale(1);opacity:0.8} 100%{transform:scale(3.8);opacity:0} }
+@keyframes gps-pulse { 0%,100%{box-shadow:0 0 0 0 rgba(78,207,255,0.5)} 50%{box-shadow:0 0 0 6px rgba(78,207,255,0)} }
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div id="topbar">
+  <div class="tb-icon">🌋</div>
+  <div class="tb-texts">
+    <div class="tb-title">Circuit Île de La Réunion</div>
+    <div class="tb-sub">Horizon &amp; Lagon · 8 étapes · 250 km · 9 jours</div>
+  </div>
+  <button class="tb-btn" id="btnPOI">📍</button>
+  <button class="tb-btn on" id="btnAlert">🔔</button>
+</div>
+
+<div id="map"></div>
+<div id="loader"><div class="spin"></div>Calcul des routes…</div>
+
+<!-- GPS HUD -->
+<div id="gps-hud">
+  <div class="hud-card">
+    <div class="hud-val" id="hSpd">–</div>
+    <div class="hud-lab">km/h</div>
+  </div>
+  <div class="hud-card">
+    <div class="hud-val" id="hDir">–</div>
+    <div class="hud-lab">Cap</div>
+  </div>
+  <div class="hud-card" style="flex:2; align-items:flex-start; padding:8px 12px;">
+    <div id="hud-status"><span class="hud-dot off" id="hDot"></span>GPS inactif</div>
+    <div id="hud-acc" style="font-size:9px;color:rgba(255,255,255,0.3);margin-top:3px;">Appuyez 🎯 pour démarrer</div>
+  </div>
+</div>
+
+<!-- ALERT -->
+<div id="alert-banner">
+  <div class="al-icon" id="alIcon">⚡</div>
+  <div>
+    <div class="al-title" id="alTitle">–</div>
+    <div class="al-sub" id="alSub">–</div>
+    <div class="al-dist" id="alDist">–</div>
+  </div>
+</div>
+
+<!-- NEXT STEP -->
+<div id="next-card">
+  <div class="nc-label">Prochaine étape</div>
+  <div class="nc-name" id="ncName">–</div>
+  <div class="nc-dist" id="ncDist">–</div>
+  <div class="nc-bar"><div class="nc-prog" id="ncProg"></div></div>
+</div>
+
+<!-- COMPASS -->
+<div id="compass">
+  <div id="comp-arrow">🧭</div>
+  <div id="comp-deg">–°</div>
+</div>
+
+<button id="btn-gps">🎯</button>
+<button id="fab">📋</button>
+<div id="chips-bar"></div>
+<div id="bd"></div>
+
+<div id="sheet">
+  <div class="sh-pull"><div class="sh-bar"></div></div>
+  <div class="sh-head"><h2>Programme du circuit</h2><button class="sh-close" id="shClose">✕</button></div>
+  <div class="sh-stats">
+    <div class="sstat"><div class="sv">8</div><div class="sl">Étapes</div></div>
+    <div class="sstat"><div class="sv">250</div><div class="sl">Km</div></div>
+    <div class="sstat"><div class="sv">9J</div><div class="sl">Durée</div></div>
+    <div class="sstat"><div class="sv">17</div><div class="sl">Sites</div></div>
+  </div>
+  <div id="sh-list"></div>
+</div>
+
+<script>
+const STEPS=[
+  {num:1,color:'#1A73E8',name:'Saint-Denis',badge:'Départ',lat:-20.8789,lng:55.4481,type:'Capitale · Ville historique',hotel:'Exsel Créolia ★★★★',dist:'Aéroport Roland Garros',desc:'Capitale de La Réunion. Façades créoles, jardin de l\'État, marchés colorés avant de prendre la route.',pois:[{e:'🏛️',n:'Architecture créole'},{e:'🛍️',n:'Marché foville'},{e:'🌿',n:'Jardin de l\'État'}]},
+  {num:2,color:'#1E8449',name:'Cirque de Salazie',badge:'J3',lat:-21.0276,lng:55.6518,type:'Montagne · Cirque naturel',hotel:'Relais des Cimes ★★',dist:'45 km · 50 min depuis Saint-Denis',desc:'Le plus verdoyant des trois cirques. Cascades spectaculaires, villages créoles suspendus. Hell-Bourg classé parmi les plus beaux villages de France.',pois:[{e:'💧',n:'Voile de la Mariée'},{e:'💦',n:'Cascade Blanche'},{e:'🏡',n:'Hell-Bourg classé'},{e:'🌊',n:'Rivière du Mât'}]},
+  {num:3,color:'#7D3C98',name:'Plaine des Cafres',badge:'J4',lat:-21.2167,lng:55.5833,type:'Altitude · Hauts de l\'île',hotel:'Les Géraniums ★★★',dist:'30 km depuis Salazie',desc:'Plateau d\'altitude aux portes du volcan. Landes et prairies avec panoramas sur le Piton de la Fournaise.',pois:[{e:'🌾',n:'Prairies d\'altitude'},{e:'🌺',n:'Géraniums sauvages'},{e:'🔭',n:'Vue sur le volcan'}]},
+  {num:4,color:'#C0392B',name:'Piton de la Fournaise',badge:'J5',lat:-21.2444,lng:55.7084,type:'Volcan actif · UNESCO',hotel:'Les Géraniums ★★★',dist:'25 km · Pas de Bellecombe 2 311m',desc:'Volcan parmi les plus actifs du monde. Descente dans l\'enclos vers le cratère Dolomieu. Départ 6h–7h conseillé.',pois:[{e:'🌋',n:'Cratère Dolomieu'},{e:'🪨',n:'Plaine des Sables'},{e:'🚶',n:'Pas de Bellecombe'},{e:'⚠️',n:'Départ 6h–7h'}]},
+  {num:5,color:'#D35400',name:'Route des Laves',badge:'J6',lat:-21.1245,lng:55.7934,type:'Côte Est · Lave & Océan',hotel:'–',dist:'40 km · Du volcan à l\'océan',desc:'Coulées de lave figées dans l\'océan, Sainte-Rose, et l\'église N.-D.-des-Laves épargnée par la lave en 1977.',pois:[{e:'⛪',n:'N.-D.-des-Laves'},{e:'🐟',n:'Village Sainte-Rose'},{e:'🌊',n:'Coulées océan'}]},
+  {num:6,color:'#27AE60',name:'Anse des Cascades',badge:'J6',lat:-21.1523,lng:55.7634,type:'Côte · Nature & Culture',hotel:'–',dist:'15 km depuis Sainte-Rose',desc:'Crique où des chutes d\'eau tombent dans l\'océan Indien. Puis Sainte-Anne et son église baroque unique.',pois:[{e:'🌊',n:'Anse des Cascades'},{e:'⛪',n:'Église baroque'},{e:'🥥',n:'Snack créole'},{e:'🪨',n:'Cap Méchant'}]},
+  {num:7,color:'#2980B9',name:'Saint-Joseph',badge:'J6-7',lat:-21.3826,lng:55.6159,type:'Sud Sauvage · Nature brute',hotel:'Auberge Desprairies',dist:'60 km depuis Sainte-Anne',desc:'Cœur du Sud Sauvage. Champs de vanille et curcuma. La Cascade Langevin est l\'une des plus spectaculaires de l\'île.',pois:[{e:'💧',n:'Cascade Langevin'},{e:'🌿',n:'Champs de vanille'},{e:'🪨',n:'Littoral volcanique'}]},
+  {num:8,color:'#F39C12',name:'Saint-Gilles-les-Bains',badge:'J7-8',lat:-21.0589,lng:55.2261,type:'Côte Ouest · Lagon & Plages',hotel:'Le Saint Alexis ★★★★',dist:'85 km depuis Saint-Joseph',desc:'La côte Ouest ensoleillée. Lagons turquoise, snorkeling, dauphins, coucher de soleil à Boucan Canot.',pois:[{e:'🤿',n:'Lagon Ermitage'},{e:'🌅',n:'Boucan Canot'},{e:'🐬',n:'Dauphins'},{e:'🏄',n:'Paddle & Kayak'}]}
+];
+
+const POIS=[
+  {name:'Sainte-Suzanne',lat:-20.8972,lng:55.5672,icon:'🏘️',step:1,type:'Village historique',desc:'Temples tamouls, phare classé, marché créole.',tips:'Idéal le matin. Prévoir 1h.'},
+  {name:'Cascade Niagara',lat:-20.9186,lng:55.5689,icon:'💧',step:1,type:'Cascade',desc:'Accessible en voiture dans un cadre tropical.',tips:'Spot photo idéal tôt.'},
+  {name:'Rivière du Mât',lat:-20.9756,lng:55.6123,icon:'🌊',step:1,type:'Gorge & Rivière',desc:'Plus longue rivière de La Réunion.',tips:'Belvédère sur la RN2.'},
+  {name:'Hell-Bourg',lat:-21.0276,lng:55.6518,icon:'🏡',step:2,type:'Village classé',desc:'Un des plus beaux villages de France.',tips:'Visite à pied obligatoire.'},
+  {name:'Voile de la Mariée',lat:-21.0012,lng:55.6434,icon:'💧',step:2,type:'Cascade emblématique',desc:'200 m de cascade visible depuis la route.',tips:'Parking aménagé. Belle en fin de matinée.'},
+  {name:'Cascade Blanche',lat:-21.0567,lng:55.6678,icon:'💦',step:2,type:'Cascade haute',desc:'Forêt de cryptomérias, chute vertigineuse.',tips:'Randonnée modérée. Veste coupe-vent.'},
+  {name:'Pas de Bellecombe',lat:-21.2314,lng:55.6823,icon:'🚶',step:4,type:'Accès volcan · 2311m',desc:'Seul accès autorisé à l\'enclos volcanique.',tips:'Partir entre 6h et 7h.'},
+  {name:'Plaine des Sables',lat:-21.2389,lng:55.6967,icon:'🪨',step:4,type:'Désert volcanique',desc:'Paysage martien de sable rougeâtre.',tips:'Très froid. Veste indispensable.'},
+  {name:'Cratère Dolomieu',lat:-21.2456,lng:55.7134,icon:'🌋',step:4,type:'Cratère actif',desc:'1 000 m de diamètre, 200 m de parois.',tips:'Rando 11 km aller-retour (4–5h).'},
+  {name:'Sainte-Rose',lat:-21.1245,lng:55.7934,icon:'⛪',step:5,type:'Village côte Est',desc:'Village hors du temps, cases créoles.',tips:'Arrêt 30 min.'},
+  {name:'N.-D.-des-Laves',lat:-21.1312,lng:55.7867,icon:'⛪',step:5,type:'Église miraculeuse',desc:'La lave de 1977 s\'est arrêtée à ses portes.',tips:'Entrée libre. Très photogénique.'},
+  {name:'Anse des Cascades',lat:-21.1456,lng:55.7678,icon:'🌊',step:6,type:'Site naturel',desc:'Chutes d\'eau tombant dans l\'océan Indien.',tips:'Snack créole sur place. Courants forts.'},
+  {name:'Sainte-Anne',lat:-21.1623,lng:55.7423,icon:'⛪',step:6,type:'Patrimoine baroque',desc:'Église baroque unique, monument classé.',tips:'Visite rapide 20 min.'},
+  {name:'Cap Méchant',lat:-21.3389,lng:55.7012,icon:'🪨',step:7,type:'Falaises volcaniques',desc:'Promontoire de lave noire et vagues.',tips:'Vent fort. Rester loin des falaises.'},
+  {name:'Cascade Langevin',lat:-21.3678,lng:55.6823,icon:'💧',step:7,type:'Cascade Grand Galet',desc:'60 m de chute, baignade appréciée.',tips:'Eau froide. Sentier 15 min.'},
+  {name:'Boucan Canot',lat:-21.0312,lng:55.2167,icon:'🌅',step:8,type:'Plage · Coucher de soleil',desc:'Couchers de soleil spectaculaires.',tips:'Meilleure heure : 17h–19h.'},
+  {name:'Lagon Ermitage',lat:-21.0234,lng:55.2234,icon:'🤿',step:8,type:'Lagon corallien',desc:'Eau turquoise, barrière de corail, faune riche.',tips:'Masque et tuba. Idéal le matin.'},
+];
+
+// ── MAP ──────────────────────────────────────────────────
+const map=L.map('map',{center:[-21.12,55.52],zoom:10,zoomControl:false,attributionControl:false});
+L.control.zoom({position:'bottomright'}).addTo(map);
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19}).addTo(map);
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,opacity:0.85}).addTo(map);
+
+// ── MARKERS ──────────────────────────────────────────────
+const mainMarkers=[];
+function mkNumIcon(s){return L.divIcon({html:`<div class="nm"><div class="np" style="background:${s.color}"><span>${s.num}</span></div><div class="nt" style="background:${s.color}"></div></div>`,className:'',iconSize:[38,54],iconAnchor:[19,54],popupAnchor:[0,-56]});}
+function mkPopup(s,gd){const tags=s.pois.map(p=>`<span class="ptg">${p.e} ${p.n}</span>`).join('');return `<div class="pw"><div class="pt" style="background:${s.color}1e;"><div class="pc" style="background:${s.color}">${s.num}</div><div><div class="pti">${s.name}</div><div class="psu">📍 ${s.type}</div></div></div><div class="pd"></div><div class="pb"><div class="pde">${s.desc}</div><div class="pgs">${tags}</div>${s.hotel!=='–'?`<div class="ph">🏨 ${s.hotel}</div>`:''}<div class="pdi">🚗 ${s.dist}</div>${gd?`<div class="pgd">📍 ${gd} de vous</div>`:''}</div></div>`;}
+function mkPoiPopup(poi,c,gd){return `<div class="pw"><div class="pt" style="background:${c}18;"><div class="pc" style="background:${c};font-size:22px;">${poi.icon}</div><div><div class="pti">${poi.name}</div><div class="psu">📍 ${poi.type}</div></div></div><div class="pd"></div><div class="pb"><div class="pde">${poi.desc}</div><div class="ptp">💡 ${poi.tips}</div>${gd?`<div class="pgd">📍 ${gd} de vous</div>`:''}</div></div>`;}
+
+STEPS.forEach((s,i)=>{const m=L.marker([s.lat,s.lng],{icon:mkNumIcon(s),zIndexOffset:2000}).addTo(map).bindPopup(mkPopup(s,''),{maxWidth:window.innerWidth-32,className:''});mainMarkers.push(m);});
+
+let poisOn=true;const poiMarkers=[];
+POIS.forEach(poi=>{
+  const ps=STEPS[poi.step-1],c=ps?ps.color:'#888';
+  const m=L.marker([poi.lat,poi.lng],{icon:L.divIcon({html:`<div style="display:flex;flex-direction:column;align-items:center;"><div style="width:32px;height:32px;border-radius:50%;background:#0d1f14;border:2.5px solid ${c};display:flex;align-items:center;justify-content:center;font-size:16px;box-shadow:0 2px 10px rgba(0,0,0,0.5);">${poi.icon}</div><div style="background:rgba(10,20,14,0.95);border-radius:4px;padding:2px 6px;margin-top:2px;font-size:9px;font-weight:600;color:#ddd;box-shadow:0 1px 4px rgba(0,0,0,0.4);white-space:nowrap;max-width:90px;overflow:hidden;text-overflow:ellipsis;text-align:center;font-family:'Plus Jakarta Sans',sans-serif;border-left:2px solid ${c};">${poi.name}</div></div>`,className:'',iconSize:[90,52],iconAnchor:[45,32],popupAnchor:[0,-34]}),zIndexOffset:1000}).addTo(map).bindPopup(mkPoiPopup(poi,c,''),{maxWidth:window.innerWidth-32,className:''});
+  poiMarkers.push(m);
+});
+
+// ── CHIPS ────────────────────────────────────────────────
+const chipsBar=document.getElementById('chips-bar'),chipEls=[];
+STEPS.forEach((s,i)=>{
+  const c=document.createElement('div');c.className='chip'+(i===0?' active':'');
+  c.style.setProperty('--cc',s.color);c.style.setProperty('--cbg',s.color+'22');
+  c.innerHTML=`<div class="chip-num">${s.num}</div><div class="chip-lbl">${s.name.split(' ').slice(0,2).join(' ')}</div><div class="chip-d" id="cd${i}"></div>`;
+  c.addEventListener('click',()=>{flyTo(i);closeSheet();});
+  chipsBar.appendChild(c);chipEls.push(c);
+});
+function setChip(i){chipEls.forEach((c,j)=>c.classList.toggle('active',j===i));}
+
+// ── SHEET ────────────────────────────────────────────────
+const bd=document.getElementById('bd'),sheet=document.getElementById('sheet'),shList=document.getElementById('sh-list'),fab=document.getElementById('fab');const srowEls=[];
+function openSheet(){sheet.classList.add('on');bd.classList.add('on');}
+function closeSheet(){sheet.classList.remove('on');bd.classList.remove('on');}
+fab.addEventListener('click',openSheet);bd.addEventListener('click',closeSheet);document.getElementById('shClose').addEventListener('click',closeSheet);
+let tY=0;sheet.addEventListener('touchstart',e=>{tY=e.touches[0].clientY;},{passive:true});sheet.addEventListener('touchend',e=>{if(e.changedTouches[0].clientY-tY>80)closeSheet();},{passive:true});
+
+STEPS.forEach((s,i)=>{
+  const row=document.createElement('div');row.className='srow'+(i===0?' on':'');row.style.setProperty('--rc',s.color);
+  const pois=s.pois.slice(0,3).map(p=>`<span class="sr-poi">${p.e} ${p.n}</span>`).join('');
+  row.innerHTML=`<div class="sr-num" style="background:${s.color}">${s.num}</div><div class="sr-info"><div class="sr-top"><div class="sr-name">${s.name}</div><span class="sr-badge">${s.badge}</span><div class="sr-gd" id="sd${i}"></div></div><div class="sr-type">${s.type}</div>${s.hotel!=='–'?`<div class="sr-hotel">🏨 ${s.hotel}</div>`:''}<div class="sr-pois">${pois}</div></div>`;
+  row.addEventListener('click',()=>{flyTo(i);closeSheet();});
+  shList.appendChild(row);srowEls.push(row);
+});
+
+function flyTo(i){
+  setChip(i);srowEls.forEach((r,j)=>r.classList.toggle('on',j===i));
+  map.flyTo([STEPS[i].lat,STEPS[i].lng],12,{duration:1});
+  setTimeout(()=>mainMarkers[i].openPopup(),1000);
+}
+
+// ── POI TOGGLE ───────────────────────────────────────────
+document.getElementById('btnPOI').addEventListener('click',function(){
+  poisOn=!poisOn;poiMarkers.forEach(m=>poisOn?m.addTo(map):map.removeLayer(m));this.classList.toggle('on',poisOn);
+});
+
+// ── HELPERS ──────────────────────────────────────────────
+function distKm(la1,lo1,la2,lo2){const R=6371,dL=(la2-la1)*Math.PI/180,dO=(lo2-lo1)*Math.PI/180,a=Math.sin(dL/2)**2+Math.cos(la1*Math.PI/180)*Math.cos(la2*Math.PI/180)*Math.sin(dO/2)**2;return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));}
+function fmt(km){return km<1?Math.round(km*1000)+'m':km.toFixed(1)+'km';}
+function heading2lbl(h){return['N','NE','E','SE','S','SO','O','NO'][Math.round(h/45)%8];}
+
+// ── GPS ENGINE ───────────────────────────────────────────
+let gpsOn=false,watchId=null,autoCenter=true,userPos=null;
+let uMarker=null,uCircle=null,uPulse=null;
+let alertsOn=true,alertedIds=new Set(),alertTO=null;
+
+const btnGPS=document.getElementById('btn-gps'),btnAlert=document.getElementById('btnAlert');
+const gpsHUD=document.getElementById('gps-hud'),hSpd=document.getElementById('hSpd'),hDir=document.getElementById('hDir');
+const hStatus=document.getElementById('hud-status'),hAcc=document.getElementById('hud-acc'),hDot=document.getElementById('hDot');
+const alertBanner=document.getElementById('alert-banner');
+const nextCard=document.getElementById('next-card'),ncName=document.getElementById('ncName'),ncDist=document.getElementById('ncDist'),ncProg=document.getElementById('ncProg');
+const compArrow=document.getElementById('comp-arrow'),compDeg=document.getElementById('comp-deg');
+
+btnGPS.addEventListener('click',()=>gpsOn?stopGPS():startGPS());
+btnAlert.addEventListener('click',function(){
+  alertsOn=!alertsOn;this.classList.toggle('on',alertsOn);
+  this.textContent=alertsOn?'🔔':'🔕';
+  if(alertsOn)alertedIds.clear();
+});
+
+function startGPS(){
+  if(!navigator.geolocation){popAlert('❌','GPS non disponible','Navigateur incompatible','');return;}
+  gpsOn=true;btnGPS.classList.add('on');btnGPS.textContent='📍';
+  gpsHUD.classList.add('visible');hDot.classList.remove('off');
+  hStatus.innerHTML=`<span class="hud-dot" id="hDot2"></span>Acquisition…`;
+  watchId=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:2000,timeout:10000});
+}
+
+function stopGPS(){
+  gpsOn=false;if(watchId!==null)navigator.geolocation.clearWatch(watchId),watchId=null;
+  btnGPS.classList.remove('on');btnGPS.textContent='🎯';
+  hStatus.innerHTML=`<span class="hud-dot off"></span>GPS arrêté`;
+  hSpd.textContent='–';hDir.textContent='–';compDeg.textContent='–°';
+  nextCard.classList.remove('visible');
+  if(uMarker){map.removeLayer(uMarker);uMarker=null;}
+  if(uCircle){map.removeLayer(uCircle);uCircle=null;}
+  if(uPulse){map.removeLayer(uPulse);uPulse=null;}
+}
+
+function onPos(pos){
+  const{latitude:la,longitude:lo,accuracy:ac,speed:sp,heading:hd}=pos.coords;
+  userPos={la,lo};
+  drawDot(la,lo,ac);
+  if(autoCenter)map.setView([la,lo],map.getZoom()<13?13:map.getZoom(),{animate:true});
+  hStatus.innerHTML=`<span class="hud-dot"></span>Position active`;
+  hAcc.textContent=`Précision : ±${Math.round(ac)} m`;
+  hSpd.textContent=(sp!==null&&sp!==undefined)?Math.round(sp*3.6):0;
+  if(hd!==null&&hd!==undefined&&!isNaN(hd)){
+    hDir.textContent=heading2lbl(hd);
+    compArrow.style.transform=`rotate(${hd}deg)`;
+    compDeg.textContent=Math.round(hd)+'°';
+  }
+  updateDists(la,lo);updateNext(la,lo);
+  if(alertsOn)checkProx(la,lo);
+  // Refresh open popups with GPS dist
+  mainMarkers.forEach((m,i)=>{
+    if(m.isPopupOpen()){const d=distKm(la,lo,STEPS[i].lat,STEPS[i].lng);m.setPopupContent(mkPopup(STEPS[i],fmt(d)));}
+  });
+}
+
+function onErr(e){
+  hStatus.innerHTML=`<span class="hud-dot off"></span>Erreur GPS`;
+  hAcc.textContent=e.code===1?'Permission refusée':e.code===2?'Position indisponible':'Délai dépassé';
+}
+
+function drawDot(la,lo,ac){
+  if(uCircle)uCircle.setLatLng([la,lo]).setRadius(ac);
+  else uCircle=L.circle([la,lo],{radius:ac,color:'rgba(78,207,255,0.4)',fillColor:'rgba(78,207,255,0.1)',weight:1.5,fillOpacity:1}).addTo(map);
+  if(uPulse)map.removeLayer(uPulse);
+  uPulse=L.marker([la,lo],{icon:L.divIcon({html:`<div style="width:28px;height:28px;border-radius:50%;border:2px solid rgba(78,207,255,0.6);animation:gps-ring 1.6s ease-out infinite;"></div>`,className:'',iconSize:[28,28],iconAnchor:[14,14]}),zIndexOffset:5000,interactive:false}).addTo(map);
+  if(uMarker)uMarker.setLatLng([la,lo]);
+  else uMarker=L.marker([la,lo],{icon:L.divIcon({html:`<div style="width:18px;height:18px;border-radius:50%;background:#4ecfff;border:3px solid #fff;box-shadow:0 0 0 3px rgba(78,207,255,0.4),0 3px 12px rgba(0,0,0,0.4);animation:gps-pulse 2s ease-in-out infinite;"></div>`,className:'',iconSize:[18,18],iconAnchor:[9,9]}),zIndexOffset:6000,interactive:false}).addTo(map);
+}
+
+function updateDists(la,lo){
+  STEPS.forEach((s,i)=>{
+    const d=distKm(la,lo,s.lat,s.lng),t=fmt(d);
+    const ce=document.getElementById(`cd${i}`);if(ce)ce.textContent=t;
+    const se=document.getElementById(`sd${i}`);if(se)se.textContent=t;
+    chipEls[i].classList.toggle('nearby',d<2);
+  });
+}
+
+function updateNext(la,lo){
+  let nd=Infinity,ns=null;
+  STEPS.forEach(s=>{const d=distKm(la,lo,s.lat,s.lng);if(d<nd){nd=d;ns=s;}});
+  if(!ns||nd>50){nextCard.classList.remove('visible');return;}
+  nextCard.classList.add('visible');
+  ncName.textContent=ns.name;ncDist.textContent='📍 '+fmt(nd);
+  const pct=Math.max(0,100-nd/50*100);
+  ncProg.style.width=pct+'%';ncProg.style.background=ns.color;
+}
+
+function checkProx(la,lo){
+  STEPS.forEach((s,i)=>{
+    const id='s'+i,d=distKm(la,lo,s.lat,s.lng)*1000;
+    if(d<500&&!alertedIds.has(id)){alertedIds.add(id);popAlert('📍',`Étape ${s.num} — ${s.name}`,s.type,fmt(d/1000));}
+  });
+  POIS.forEach((p,i)=>{
+    const id='p'+i,d=distKm(la,lo,p.lat,p.lng)*1000;
+    if(d<300&&!alertedIds.has(id)){alertedIds.add(id);popAlert(p.icon,p.name,p.type,fmt(d/1000));}
+  });
+}
+
+function popAlert(icon,title,sub,dist){
+  document.getElementById('alIcon').textContent=icon;
+  document.getElementById('alTitle').textContent=title;
+  document.getElementById('alSub').textContent=sub;
+  document.getElementById('alDist').textContent=dist?'📍 À '+dist+' de vous':'';
+  alertBanner.classList.add('show');
+  if(navigator.vibrate)navigator.vibrate([200,100,200]);
+  clearTimeout(alertTO);alertTO=setTimeout(()=>alertBanner.classList.remove('show'),5000);
+}
+
+map.on('dragstart',()=>{autoCenter=false;});
+btnGPS.addEventListener('dblclick',()=>{autoCenter=true;if(userPos)map.setView([userPos.la,userPos.lo],14,{animate:true});});
+
+// ── ROUTING ──────────────────────────────────────────────
+async function fetchR(a,b){const r=await fetch(`https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson`);if(!r.ok)throw 0;const d=await r.json();if(!d.routes||!d.routes[0])throw 0;return d.routes[0].geometry.coordinates.map(([lo,la])=>[la,lo]);}
+function drawSeg(c,col){L.polyline(c,{color:col,weight:13,opacity:0.11}).addTo(map);L.polyline(c,{color:'#fff',weight:7,opacity:0.2}).addTo(map);L.polyline(c,{color:col,weight:4.5,opacity:0.9,lineCap:'round',lineJoin:'round'}).addTo(map);}
+(async()=>{
+  const segs=[[0,1,'#1E8449'],[1,2,'#7D3C98'],[2,3,'#C0392B'],[3,4,'#D35400'],[4,5,'#27AE60'],[5,6,'#2980B9'],[6,7,'#F39C12']];
+  try{
+    const rs=await Promise.all(segs.map(([fi,ti,c])=>fetchR(STEPS[fi],STEPS[ti]).then(coords=>({coords,c})).catch(()=>null)));
+    const ret=await fetchR(STEPS[7],STEPS[0]).catch(()=>null);
+    rs.forEach(r=>r&&drawSeg(r.coords,r.c));
+    if(ret)L.polyline(ret,{color:'#64b4ff',weight:3,dashArray:'8 6',opacity:0.55}).addTo(map);
+    if(rs.every(r=>!r))segs.forEach(([fi,ti,c])=>L.polyline([[STEPS[fi].lat,STEPS[fi].lng],[STEPS[ti].lat,STEPS[ti].lng]],{color:c,weight:4,opacity:0.8}).addTo(map));
+  }catch(e){}
+  document.getElementById('loader').classList.add('gone');
+})();
+setTimeout(()=>document.getElementById('loader').classList.add('gone'),10000);
+</script>
+</body>
+</html>
